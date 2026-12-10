@@ -1,0 +1,31 @@
+# Local-only environment, dataset, and generated model weights
+.venv/
+VOC2012/
+**/__pycache__/
+*.py[cod]
+*.pt
+*.pth
+
+# Keep the editable template and obsolete one-off script local
+/README_TEMPLATE.md
+/8-12.py
+
+# Only publish the current experiment's report artifacts under runs/
+/runs/*
+!/runs/voc_animals_350_fulltest/
+/runs/voc_animals_350_fulltest/*
+!/runs/voc_animals_350_fulltest/REPORT.md
+!/runs/voc_animals_350_fulltest/summary.json
+!/runs/voc_animals_350_fulltest/model_comparison.csv
+!/runs/voc_animals_350_fulltest/metrics_validation.csv
+!/runs/voc_animals_350_fulltest/metrics_unseen_test.csv
+!/runs/voc_animals_350_fulltest/test_examples.csv
+!/runs/voc_animals_350_fulltest/training_curves.png
+!/runs/voc_animals_350_fulltest/confusion_matrix_validation.png
+!/runs/voc_animals_350_fulltest/confusion_matrix_unseen_test.png
+!/runs/voc_animals_350_fulltest/class_ap_validation.png
+!/runs/voc_animals_350_fulltest/class_ap_unseen_test.png
+!/runs/voc_animals_350_fulltest/validation_predictions.html
+!/runs/voc_animals_350_fulltest/test_examples.html
+!/runs/voc_animals_350_fulltest/prediction_images/
+!/runs/voc_animals_350_fulltest/prediction_images/*.jpg

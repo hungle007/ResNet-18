@@ -1,0 +1,663 @@
+{
+  "pool_images": 4176,
+  "curated_350_support": {
+    "bird": 70,
+    "cat": 70,
+    "cow": 70,
+    "dog": 73,
+    "horse": 70,
+    "sheep": 70
+  },
+  "train_support": {
+    "bird": 50,
+    "cat": 52,
+    "cow": 49,
+    "dog": 54,
+    "horse": 54,
+    "sheep": 49
+  },
+  "validation_support": {
+    "bird": 19,
+    "cat": 16,
+    "cow": 20,
+    "dog": 17,
+    "horse": 14,
+    "sheep": 19
+  },
+  "test_support": {
+    "bird": 698,
+    "cat": 1012,
+    "cow": 236,
+    "dog": 1218,
+    "horse": 414,
+    "sheep": 258
+  },
+  "reserve_images": 10,
+  "test_images": 3836,
+  "seed": 42,
+  "device": "cpu",
+  "training_results": [
+    {
+      "mode": "head-only",
+      "best_epoch": 14,
+      "best_validation_loss": 0.3988731916461672,
+      "validation_at_best_loss": {
+        "threshold": 0.5,
+        "macro": {
+          "precision": 0.932030932030932,
+          "recall": 0.44310039805395834,
+          "f1": 0.5810533910533912
+        },
+        "micro": {
+          "precision": 0.9215686274509803,
+          "recall": 0.44761904761904764,
+          "f1": 0.6025641025641025
+        },
+        "per_class": {
+          "bird": {
+            "tn": 51,
+            "fp": 0,
+            "fn": 14,
+            "tp": 5,
+            "support": 19,
+            "predicted_positive": 5,
+            "precision": 1.0,
+            "recall": 0.2631578947368421,
+            "f1": 0.4166666666666667
+          },
+          "cat": {
+            "tn": 53,
+            "fp": 1,
+            "fn": 8,
+            "tp": 8,
+            "support": 16,
+            "predicted_positive": 9,
+            "precision": 0.8888888888888888,
+            "recall": 0.5,
+            "f1": 0.64
+          },
+          "cow": {
+            "tn": 49,
+            "fp": 1,
+            "fn": 8,
+            "tp": 12,
+            "support": 20,
+            "predicted_positive": 13,
+            "precision": 0.9230769230769231,
+            "recall": 0.6,
+            "f1": 0.7272727272727274
+          },
+          "dog": {
+            "tn": 53,
+            "fp": 0,
+            "fn": 13,
+            "tp": 4,
+            "support": 17,
+            "predicted_positive": 4,
+            "precision": 1.0,
+            "recall": 0.23529411764705882,
+            "f1": 0.38095238095238093
+          },
+          "horse": {
+            "tn": 55,
+            "fp": 1,
+            "fn": 8,
+            "tp": 6,
+            "support": 14,
+            "predicted_positive": 7,
+            "precision": 0.8571428571428571,
+            "recall": 0.42857142857142855,
+            "f1": 0.5714285714285714
+          },
+          "sheep": {
+            "tn": 50,
+            "fp": 1,
+            "fn": 7,
+            "tp": 12,
+            "support": 19,
+            "predicted_positive": 13,
+            "precision": 0.9230769230769231,
+            "recall": 0.631578947368421,
+            "f1": 0.7499999999999999
+          }
+        },
+        "per_class_ap": {
+          "bird": 0.6188017966910576,
+          "cat": 0.896783359184675,
+          "cow": 0.8131333231989547,
+          "dog": 0.5848302881758765,
+          "horse": 0.7530723138688761,
+          "sheep": 0.8835010053770664
+        },
+        "mAP": 0.7583536810827511,
+        "loss": 0.3988731916461672,
+        "support": {
+          "bird": 19,
+          "cat": 16,
+          "cow": 20,
+          "dog": 17,
+          "horse": 14,
+          "sheep": 19
+        }
+      },
+      "checkpoint": "runs\\voc_animals_350_fulltest\\head_only\\best.pt",
+      "evaluations": {
+        "validation": {
+          "threshold": 0.5,
+          "macro": {
+            "precision": 0.932030932030932,
+            "recall": 0.44310039805395834,
+            "f1": 0.5810533910533912
+          },
+          "micro": {
+            "precision": 0.9215686274509803,
+            "recall": 0.44761904761904764,
+            "f1": 0.6025641025641025
+          },
+          "per_class": {
+            "bird": {
+              "tn": 51,
+              "fp": 0,
+              "fn": 14,
+              "tp": 5,
+              "support": 19,
+              "predicted_positive": 5,
+              "precision": 1.0,
+              "recall": 0.2631578947368421,
+              "f1": 0.4166666666666667
+            },
+            "cat": {
+              "tn": 53,
+              "fp": 1,
+              "fn": 8,
+              "tp": 8,
+              "support": 16,
+              "predicted_positive": 9,
+              "precision": 0.8888888888888888,
+              "recall": 0.5,
+              "f1": 0.64
+            },
+            "cow": {
+              "tn": 49,
+              "fp": 1,
+              "fn": 8,
+              "tp": 12,
+              "support": 20,
+              "predicted_positive": 13,
+              "precision": 0.9230769230769231,
+              "recall": 0.6,
+              "f1": 0.7272727272727274
+            },
+            "dog": {
+              "tn": 53,
+              "fp": 0,
+              "fn": 13,
+              "tp": 4,
+              "support": 17,
+              "predicted_positive": 4,
+              "precision": 1.0,
+              "recall": 0.23529411764705882,
+              "f1": 0.38095238095238093
+            },
+            "horse": {
+              "tn": 55,
+              "fp": 1,
+              "fn": 8,
+              "tp": 6,
+              "support": 14,
+              "predicted_positive": 7,
+              "precision": 0.8571428571428571,
+              "recall": 0.42857142857142855,
+              "f1": 0.5714285714285714
+            },
+            "sheep": {
+              "tn": 50,
+              "fp": 1,
+              "fn": 7,
+              "tp": 12,
+              "support": 19,
+              "predicted_positive": 13,
+              "precision": 0.9230769230769231,
+              "recall": 0.631578947368421,
+              "f1": 0.7499999999999999
+            }
+          },
+          "per_class_ap": {
+            "bird": 0.6188017966910576,
+            "cat": 0.896783359184675,
+            "cow": 0.8131333231989547,
+            "dog": 0.5848302881758765,
+            "horse": 0.7530723138688761,
+            "sheep": 0.8835010053770664
+          },
+          "mAP": 0.7583536810827511,
+          "loss": 0.3988731916461672,
+          "support": {
+            "bird": 19,
+            "cat": 16,
+            "cow": 20,
+            "dog": 17,
+            "horse": 14,
+            "sheep": 19
+          },
+          "image_count": 70
+        },
+        "unseen_test": {
+          "threshold": 0.5,
+          "macro": {
+            "precision": 0.8250011928639177,
+            "recall": 0.751502113234745,
+            "f1": 0.781073336430416
+          },
+          "micro": {
+            "precision": 0.8207885304659498,
+            "recall": 0.7760688216892596,
+            "f1": 0.7978024922953235
+          },
+          "per_class": {
+            "bird": {
+              "tn": 3108,
+              "fp": 30,
+              "fn": 58,
+              "tp": 640,
+              "support": 698,
+              "predicted_positive": 670,
+              "precision": 0.9552238805970149,
+              "recall": 0.9169054441260746,
+              "f1": 0.9356725146198831
+            },
+            "cat": {
+              "tn": 2482,
+              "fp": 342,
+              "fn": 83,
+              "tp": 929,
+              "support": 1012,
+              "predicted_positive": 1271,
+              "precision": 0.7309205350118018,
+              "recall": 0.9179841897233202,
+              "f1": 0.8138414367060884
+            },
+            "cow": {
+              "tn": 3545,
+              "fp": 55,
+              "fn": 91,
+              "tp": 145,
+              "support": 236,
+              "predicted_positive": 200,
+              "precision": 0.725,
+              "recall": 0.614406779661017,
+              "f1": 0.6651376146788991
+            },
+            "dog": {
+              "tn": 2477,
+              "fp": 141,
+              "fn": 427,
+              "tp": 791,
+              "support": 1218,
+              "predicted_positive": 932,
+              "precision": 0.8487124463519313,
+              "recall": 0.6494252873563219,
+              "f1": 0.7358139534883722
+            },
+            "horse": {
+              "tn": 3385,
+              "fp": 37,
+              "fn": 127,
+              "tp": 287,
+              "support": 414,
+              "predicted_positive": 324,
+              "precision": 0.8858024691358025,
+              "recall": 0.6932367149758454,
+              "f1": 0.7777777777777778
+            },
+            "sheep": {
+              "tn": 3533,
+              "fp": 45,
+              "fn": 73,
+              "tp": 185,
+              "support": 258,
+              "predicted_positive": 230,
+              "precision": 0.8043478260869565,
+              "recall": 0.7170542635658915,
+              "f1": 0.7581967213114755
+            }
+          },
+          "per_class_ap": {
+            "bird": 0.9792685925573558,
+            "cat": 0.9171675409039843,
+            "cow": 0.7245924605583738,
+            "dog": 0.8651940453519389,
+            "horse": 0.8970363645692896,
+            "sheep": 0.8417430442743765
+          },
+          "mAP": 0.8708336747025531,
+          "loss": 0.1742260453288324,
+          "support": {
+            "bird": 698,
+            "cat": 1012,
+            "cow": 236,
+            "dog": 1218,
+            "horse": 414,
+            "sheep": 258
+          },
+          "image_count": 3836
+        }
+      }
+    },
+    {
+      "mode": "finetune",
+      "best_epoch": 3,
+      "best_validation_loss": 0.4445658560310091,
+      "validation_at_best_loss": {
+        "threshold": 0.5,
+        "macro": {
+          "precision": 0.9131944444444443,
+          "recall": 0.3686799719887955,
+          "f1": 0.5003670433690718
+        },
+        "micro": {
+          "precision": 0.8695652173913043,
+          "recall": 0.38095238095238093,
+          "f1": 0.5298013245033113
+        },
+        "per_class": {
+          "bird": {
+            "tn": 48,
+            "fp": 3,
+            "fn": 13,
+            "tp": 6,
+            "support": 19,
+            "predicted_positive": 9,
+            "precision": 0.6666666666666666,
+            "recall": 0.3157894736842105,
+            "f1": 0.42857142857142855
+          },
+          "cat": {
+            "tn": 54,
+            "fp": 0,
+            "fn": 11,
+            "tp": 5,
+            "support": 16,
+            "predicted_positive": 5,
+            "precision": 1.0,
+            "recall": 0.3125,
+            "f1": 0.47619047619047616
+          },
+          "cow": {
+            "tn": 50,
+            "fp": 0,
+            "fn": 11,
+            "tp": 9,
+            "support": 20,
+            "predicted_positive": 9,
+            "precision": 1.0,
+            "recall": 0.45,
+            "f1": 0.6206896551724138
+          },
+          "dog": {
+            "tn": 53,
+            "fp": 0,
+            "fn": 13,
+            "tp": 4,
+            "support": 17,
+            "predicted_positive": 4,
+            "precision": 1.0,
+            "recall": 0.23529411764705882,
+            "f1": 0.38095238095238093
+          },
+          "horse": {
+            "tn": 56,
+            "fp": 0,
+            "fn": 11,
+            "tp": 3,
+            "support": 14,
+            "predicted_positive": 3,
+            "precision": 1.0,
+            "recall": 0.21428571428571427,
+            "f1": 0.35294117647058826
+          },
+          "sheep": {
+            "tn": 48,
+            "fp": 3,
+            "fn": 6,
+            "tp": 13,
+            "support": 19,
+            "predicted_positive": 16,
+            "precision": 0.8125,
+            "recall": 0.6842105263157895,
+            "f1": 0.742857142857143
+          }
+        },
+        "per_class_ap": {
+          "bird": 0.5695280126650629,
+          "cat": 0.834373497386816,
+          "cow": 0.8542831675144151,
+          "dog": 0.6530590677571176,
+          "horse": 0.6607224688120862,
+          "sheep": 0.8231084057237869
+        },
+        "mAP": 0.732512436643214,
+        "loss": 0.4445658560310091,
+        "support": {
+          "bird": 19,
+          "cat": 16,
+          "cow": 20,
+          "dog": 17,
+          "horse": 14,
+          "sheep": 19
+        }
+      },
+      "checkpoint": "runs\\voc_animals_350_fulltest\\finetune\\best.pt",
+      "evaluations": {
+        "validation": {
+          "threshold": 0.5,
+          "macro": {
+            "precision": 0.9131944444444443,
+            "recall": 0.3686799719887955,
+            "f1": 0.5003670433690718
+          },
+          "micro": {
+            "precision": 0.8695652173913043,
+            "recall": 0.38095238095238093,
+            "f1": 0.5298013245033113
+          },
+          "per_class": {
+            "bird": {
+              "tn": 48,
+              "fp": 3,
+              "fn": 13,
+              "tp": 6,
+              "support": 19,
+              "predicted_positive": 9,
+              "precision": 0.6666666666666666,
+              "recall": 0.3157894736842105,
+              "f1": 0.42857142857142855
+            },
+            "cat": {
+              "tn": 54,
+              "fp": 0,
+              "fn": 11,
+              "tp": 5,
+              "support": 16,
+              "predicted_positive": 5,
+              "precision": 1.0,
+              "recall": 0.3125,
+              "f1": 0.47619047619047616
+            },
+            "cow": {
+              "tn": 50,
+              "fp": 0,
+              "fn": 11,
+              "tp": 9,
+              "support": 20,
+              "predicted_positive": 9,
+              "precision": 1.0,
+              "recall": 0.45,
+              "f1": 0.6206896551724138
+            },
+            "dog": {
+              "tn": 53,
+              "fp": 0,
+              "fn": 13,
+              "tp": 4,
+              "support": 17,
+              "predicted_positive": 4,
+              "precision": 1.0,
+              "recall": 0.23529411764705882,
+              "f1": 0.38095238095238093
+            },
+            "horse": {
+              "tn": 56,
+              "fp": 0,
+              "fn": 11,
+              "tp": 3,
+              "support": 14,
+              "predicted_positive": 3,
+              "precision": 1.0,
+              "recall": 0.21428571428571427,
+              "f1": 0.35294117647058826
+            },
+            "sheep": {
+              "tn": 48,
+              "fp": 3,
+              "fn": 6,
+              "tp": 13,
+              "support": 19,
+              "predicted_positive": 16,
+              "precision": 0.8125,
+              "recall": 0.6842105263157895,
+              "f1": 0.742857142857143
+            }
+          },
+          "per_class_ap": {
+            "bird": 0.5695280126650629,
+            "cat": 0.834373497386816,
+            "cow": 0.8542831675144151,
+            "dog": 0.6530590677571176,
+            "horse": 0.6607224688120862,
+            "sheep": 0.8231084057237869
+          },
+          "mAP": 0.732512436643214,
+          "loss": 0.4445658560310091,
+          "support": {
+            "bird": 19,
+            "cat": 16,
+            "cow": 20,
+            "dog": 17,
+            "horse": 14,
+            "sheep": 19
+          },
+          "image_count": 70
+        },
+        "unseen_test": {
+          "threshold": 0.5,
+          "macro": {
+            "precision": 0.8339428450893142,
+            "recall": 0.6148355598822844,
+            "f1": 0.6866872183478038
+          },
+          "micro": {
+            "precision": 0.8208707211698238,
+            "recall": 0.6438998957247133,
+            "f1": 0.7216946676406136
+          },
+          "per_class": {
+            "bird": {
+              "tn": 3058,
+              "fp": 80,
+              "fn": 56,
+              "tp": 642,
+              "support": 698,
+              "predicted_positive": 722,
+              "precision": 0.889196675900277,
+              "recall": 0.9197707736389685,
+              "f1": 0.9042253521126761
+            },
+            "cat": {
+              "tn": 2548,
+              "fp": 276,
+              "fn": 241,
+              "tp": 771,
+              "support": 1012,
+              "predicted_positive": 1047,
+              "precision": 0.7363896848137536,
+              "recall": 0.7618577075098815,
+              "f1": 0.7489072365225837
+            },
+            "cow": {
+              "tn": 3578,
+              "fp": 22,
+              "fn": 139,
+              "tp": 97,
+              "support": 236,
+              "predicted_positive": 119,
+              "precision": 0.8151260504201681,
+              "recall": 0.4110169491525424,
+              "f1": 0.5464788732394367
+            },
+            "dog": {
+              "tn": 2525,
+              "fp": 93,
+              "fn": 600,
+              "tp": 618,
+              "support": 1218,
+              "predicted_positive": 711,
+              "precision": 0.869198312236287,
+              "recall": 0.5073891625615764,
+              "f1": 0.640746500777605
+            },
+            "horse": {
+              "tn": 3410,
+              "fp": 12,
+              "fn": 252,
+              "tp": 162,
+              "support": 414,
+              "predicted_positive": 174,
+              "precision": 0.9310344827586207,
+              "recall": 0.391304347826087,
+              "f1": 0.5510204081632654
+            },
+            "sheep": {
+              "tn": 3522,
+              "fp": 56,
+              "fn": 78,
+              "tp": 180,
+              "support": 258,
+              "predicted_positive": 236,
+              "precision": 0.7627118644067796,
+              "recall": 0.6976744186046512,
+              "f1": 0.7287449392712549
+            }
+          },
+          "per_class_ap": {
+            "bird": 0.9676996769375804,
+            "cat": 0.850579375433381,
+            "cow": 0.6755092880975152,
+            "dog": 0.8258597049254962,
+            "horse": 0.8261530823224278,
+            "sheep": 0.8196040793499098
+          },
+          "mAP": 0.8275675345110517,
+          "loss": 0.21318762933561525,
+          "support": {
+            "bird": 698,
+            "cat": 1012,
+            "cow": 236,
+            "dog": 1218,
+            "horse": 414,
+            "sheep": 258
+          },
+          "image_count": 3836
+        }
+      }
+    }
+  ],
+  "config": {
+    "batch_size": 16,
+    "epochs": 20,
+    "patience": 5,
+    "checkpoint_selection": "lowest validation BCE loss",
+    "threshold": 0.5,
+    "architecture": "ResNet-18 ImageNet-1K V1"
+  }
+}

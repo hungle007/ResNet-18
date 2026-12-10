@@ -1,0 +1,786 @@
+"""Balanced VOC animal experiment with a held-out test over all remaining animal images."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import html
+import json
+import random
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import matplotlib # pyright: ignore[reportMissingModuleSource]
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt # pyright: ignore[reportMissingModuleSource]
+import numpy as np
+import torch
+from PIL import Image
+from torch import nn
+from torch.utils.data import DataLoader
+from torchvision import models
+
+from Train_ResNet18 import (
+    CLASSES,
+    IMAGENET_MEAN,
+    IMAGENET_STD,
+    IMAGE_SIZE,
+    VOCanimals,
+    average_precision,
+    create_model,
+    find_image,
+    find_voc_root,
+    freeze_batchnorm_running_stats,
+    metrics_at_threshold,
+    plot_confusion_matrices,
+    read_class_split,
+    seed_everything,
+)
+
+
+def read_annotated_animal_pool(voc_root: Path) -> list[dict]:
+    """Read only animal-containing IDs from official VOC train/val label files."""
+    main_dir = voc_root / "ImageSets" / "Main"
+    annotations = voc_root / "Annotations"
+    jpeg_dir = voc_root / "JPEGImages"
+    pool: list[dict] = []
+    seen: set[str] = set()
+
+    for split in ("train", "val"):
+        class_lists = {name: read_class_split(main_dir / f"{name}_{split}.txt") for name in CLASSES}
+        base_ids = set(class_lists[CLASSES[0]])
+        for image_id in sorted(base_ids):
+            if image_id in seen:
+                continue
+            # The official image-level labels avoid parsing XML for negative-only images.
+            if not any(class_lists[name].get(image_id, -1) == 1 for name in CLASSES):
+                continue
+            xml_path = annotations / f"{image_id}.xml"
+            image_path = find_image(jpeg_dir, image_id)
+            if not xml_path.is_file() or image_path is None:
+                continue
+            labels, object_info = parse_animal_xml(xml_path)
+            if not labels.any():
+                continue
+            pool.append({
+                "image_id": image_id,
+                "image_path": image_path,
+                "xml_path": xml_path,
+                "labels": labels,
+                "object_info": object_info,
+                "source_split": split,
+            })
+            seen.add(image_id)
+    if not pool:
+        raise RuntimeError(f"No labeled animal images found under {voc_root}")
+    return pool
+
+
+def parse_animal_xml(xml_path: Path) -> tuple[np.ndarray, dict]:
+    root = ET.parse(xml_path).getroot()
+    size = root.find("size")
+    width = max(int(size.findtext("width", "1")) if size is not None else 1, 1)
+    height = max(int(size.findtext("height", "1")) if size is not None else 1, 1)
+    class_to_idx = {name: i for i, name in enumerate(CLASSES)}
+    labels = np.zeros(len(CLASSES), dtype=np.float32)
+    info = {name: {"count": 0, "max_box_fraction": 0.0, "difficult": False, "truncated": False} for name in CLASSES}
+    for obj in root.findall("object"):
+        name = (obj.findtext("name") or "").strip().lower()
+        if name not in class_to_idx:
+            continue
+        labels[class_to_idx[name]] = 1.0
+        difficult = (obj.findtext("difficult") or "0").strip() == "1"
+        truncated = (obj.findtext("truncated") or "0").strip() == "1"
+        box = obj.find("bndbox")
+        fraction = 0.0
+        if box is not None:
+            try:
+                xmin = float(box.findtext("xmin", "0"))
+                xmax = float(box.findtext("xmax", "0"))
+                ymin = float(box.findtext("ymin", "0"))
+                ymax = float(box.findtext("ymax", "0"))
+                fraction = max(0.0, xmax - xmin) * max(0.0, ymax - ymin) / (width * height)
+            except ValueError:
+                fraction = 0.0
+        info[name]["count"] += 1
+        info[name]["max_box_fraction"] = max(info[name]["max_box_fraction"], fraction)
+        info[name]["difficult"] = info[name]["difficult"] or difficult
+        info[name]["truncated"] = info[name]["truncated"] or truncated
+    return labels, info
+
+
+def balanced_pick(records: list[dict], count: int, targets: np.ndarray, rng: random.Random) -> list[dict]:
+    """Greedy multi-label selection that prioritizes labels below their target counts."""
+    if count > len(records):
+        raise ValueError(f"Requested {count} images from a pool of {len(records)}")
+    remaining = list(records)
+    rng.shuffle(remaining)
+    selected: list[dict] = []
+    positives = np.zeros(len(CLASSES), dtype=np.float32)
+    targets = np.asarray(targets, dtype=np.float32)
+    while len(selected) < count:
+        deficit = np.maximum(targets - positives, 0.0)
+        weights = deficit / np.maximum(targets, 1.0)
+        scores = [float(np.dot(row["labels"], weights)) for row in remaining]
+        best = max(scores)
+        best_index = scores.index(best) if best > 0 else 0
+        chosen = remaining.pop(best_index)
+        selected.append(chosen)
+        positives += chosen["labels"]
+    return selected
+
+
+def create_splits(pool: list[dict], seed: int) -> tuple[list[dict], list[dict], list[dict], list[dict], dict]:
+    rng = random.Random(seed)
+    # Curate a balanced 350-image development sample. The 10-image reserve is never
+    # used for training or checkpoint selection and remains part of the unseen test.
+    pool_support = np.stack([row["labels"] for row in pool]).sum(axis=0)
+    pool_targets = np.minimum(np.full(len(CLASSES), 70.0), pool_support)
+    curated = balanced_pick(pool, 350, pool_targets, rng)
+    curated_support = np.stack([row["labels"] for row in curated]).sum(axis=0)
+
+    val_targets = curated_support * (70.0 / 350.0)
+    validation = balanced_pick(curated, 70, val_targets, rng)
+    val_ids = {row["image_id"] for row in validation}
+    leftover = [row for row in curated if row["image_id"] not in val_ids]
+
+    train_targets = np.stack([row["labels"] for row in leftover]).sum(axis=0) * (270.0 / len(leftover))
+    train = balanced_pick(leftover, 270, train_targets, rng)
+    train_ids = {row["image_id"] for row in train}
+    reserve = [row for row in leftover if row["image_id"] not in train_ids]
+    dev_ids = train_ids | val_ids
+    test = [row for row in pool if row["image_id"] not in dev_ids]
+    if len(train) != 270 or len(validation) != 70 or len(reserve) != 10:
+        raise RuntimeError("Internal split sizes do not match 270 train + 70 validation + 10 reserved")
+    return train, validation, reserve, test, {
+        "pool_images": len(pool),
+        "curated_350_support": dict(zip(CLASSES, curated_support.astype(int).tolist())),
+        "train_support": dict(zip(CLASSES, np.stack([r["labels"] for r in train]).sum(axis=0).astype(int).tolist())),
+        "validation_support": dict(zip(CLASSES, np.stack([r["labels"] for r in validation]).sum(axis=0).astype(int).tolist())),
+        "test_support": dict(zip(CLASSES, np.stack([r["labels"] for r in test]).sum(axis=0).astype(int).tolist())),
+        "reserve_images": len(reserve),
+        "test_images": len(test),
+    }
+
+
+def save_split_files(output_dir: Path, train: list[dict], validation: list[dict], reserve: list[dict], test: list[dict]) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with (output_dir / "split_manifest.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(["split", "image_id", "image_path", *CLASSES])
+        for split, records in (("train", train), ("validation", validation), ("development_reserve", reserve), ("unseen_test", test)):
+            for row in records:
+                writer.writerow([split, row["image_id"], str(row["image_path"]), *row["labels"].astype(int).tolist()])
+    with (output_dir / "curated_350.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(["assigned_split", "image_id", "image_path", *CLASSES])
+        for split, records in (("train", train), ("validation", validation), ("reserve_to_test", reserve)):
+            for row in records:
+                writer.writerow([split, row["image_id"], str(row["image_path"]), *row["labels"].astype(int).tolist()])
+
+
+def evaluate_model(model: nn.Module, records: list[dict], device: torch.device, batch_size: int) -> tuple[dict, np.ndarray]:
+    dataset = VOCanimals(records, training=False)
+    loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=0)
+    # Mean over both images and six labels, matching the training loss scale.
+    criterion = nn.BCEWithLogitsLoss(reduction="mean")
+    model.eval()
+    scores_list, targets_list = [], []
+    loss_sum = 0.0
+    with torch.no_grad():
+        for images, targets, _ in loader:
+            images, targets = images.to(device), targets.to(device)
+            logits = model(images)
+            loss_sum += criterion(logits, targets).item() * images.size(0)
+            scores_list.append(torch.sigmoid(logits).cpu().numpy())
+            targets_list.append(targets.cpu().numpy())
+    scores = np.concatenate(scores_list)
+    targets = np.concatenate(targets_list).astype(np.int32)
+    aps = [average_precision(scores[:, i], targets[:, i]) for i in range(len(CLASSES))]
+    valid_aps = [value for value in aps if np.isfinite(value)]
+    cls_metrics = metrics_at_threshold(scores, targets, threshold=0.5)
+    cls_metrics["per_class_ap"] = dict(zip(CLASSES, [float(v) for v in aps]))
+    cls_metrics["mAP"] = float(np.mean(valid_aps)) if valid_aps else float("nan")
+    cls_metrics["loss"] = float(loss_sum / len(records))
+    cls_metrics["support"] = dict(zip(CLASSES, targets.sum(axis=0).astype(int).tolist()))
+    return cls_metrics, scores
+
+
+def train_one_mode(mode: str, train_records: list[dict], val_records: list[dict], args: argparse.Namespace,
+                   device: torch.device, output_dir: Path) -> dict:
+    model = create_model(mode, args.weights_path, device)
+    train_data = VOCanimals(train_records, training=True)
+    train_loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True, num_workers=0)
+    val_loader = DataLoader(VOCanimals(val_records, training=False), batch_size=args.batch_size, shuffle=False, num_workers=0)
+    criterion = nn.BCEWithLogitsLoss()
+    if mode == "head-only":
+        optimizer = torch.optim.AdamW(model.fc.parameters(), lr=args.head_lr, weight_decay=args.weight_decay)
+    else:
+        optimizer = torch.optim.AdamW([
+            {"params": [p for name, p in model.named_parameters() if not name.startswith("fc.")], "lr": args.backbone_lr},
+            {"params": model.fc.parameters(), "lr": args.head_lr},
+        ], weight_decay=args.weight_decay)
+
+    mode_dir = output_dir / mode.replace("-", "_")
+    mode_dir.mkdir(parents=True, exist_ok=True)
+    history_path = mode_dir / "history.csv"
+    best_loss, best_epoch, wait = float("inf"), 0, 0
+    best_val_metrics = None
+    with history_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["epoch", "train_loss", "val_loss", "val_mAP", "macro_precision", "macro_recall", "macro_f1",
+                         "micro_precision", "micro_recall", "micro_f1", *[f"AP_{c}" for c in CLASSES]])
+        for epoch in range(1, args.epochs + 1):
+            model.train()
+            if mode == "head-only":
+                model.eval()
+                model.fc.train()
+            else:
+                freeze_batchnorm_running_stats(model)
+            train_loss = 0.0
+            for images, targets, _ in train_loader:
+                images, targets = images.to(device), targets.to(device)
+                optimizer.zero_grad(set_to_none=True)
+                logits = model(images)
+                loss = criterion(logits, targets)
+                loss.backward()
+                optimizer.step()
+                train_loss += loss.item() * images.size(0)
+            train_loss /= len(train_data)
+
+            val_metrics, _ = evaluate_model(model, val_records, device, args.batch_size)
+            macro, micro = val_metrics["macro"], val_metrics["micro"]
+            ap = val_metrics["per_class_ap"]
+            writer.writerow([epoch, train_loss, val_metrics["loss"], val_metrics["mAP"], macro["precision"], macro["recall"], macro["f1"],
+                             micro["precision"], micro["recall"], micro["f1"], *[ap[c] for c in CLASSES]])
+            f.flush()
+            print(f"[{mode}] epoch {epoch:02d}/{args.epochs} train_loss={train_loss:.4f} "
+                  f"val_loss={val_metrics['loss']:.4f} val_mAP={val_metrics['mAP']:.4f} "
+                  f"macro_P/R/F1={macro['precision']:.3f}/{macro['recall']:.3f}/{macro['f1']:.3f}")
+
+            # User-requested selection criterion: save the lowest validation-loss checkpoint.
+            if val_metrics["loss"] < best_loss - 1e-8:
+                best_loss, best_epoch, wait = val_metrics["loss"], epoch, 0
+                best_val_metrics = val_metrics
+                torch.save({
+                    "model_state_dict": model.state_dict(), "classes": list(CLASSES), "mode": mode,
+                    "best_epoch": epoch, "validation_loss": best_loss, "selection_metric": "lowest_validation_BCE",
+                    "image_size": IMAGE_SIZE, "mean": IMAGENET_MEAN, "std": IMAGENET_STD,
+                }, mode_dir / "best.pt")
+            else:
+                wait += 1
+            if wait >= args.patience:
+                print(f"[{mode}] early stopping: validation loss did not improve for {args.patience} epochs")
+                break
+    return {"mode": mode, "best_epoch": best_epoch, "best_validation_loss": best_loss,
+            "validation_at_best_loss": best_val_metrics, "checkpoint": str(mode_dir / "best.pt")}
+
+
+def load_checkpoint_model(checkpoint_path: Path, device: torch.device) -> nn.Module:
+    model = models.resnet18(weights=None)
+    model.fc = nn.Linear(model.fc.in_features, len(CLASSES))
+    payload = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    model.load_state_dict(payload["model_state_dict"])
+    return model.to(device).eval()
+
+
+def plot_histories(output_dir: Path, results: list[dict]) -> None:
+    colors = {"head-only": "#277da1", "finetune": "#e76f51"}
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.5), constrained_layout=True)
+    specs = [("loss", "Train / validation BCE loss", ("train_loss", "val_loss")),
+             ("map", "Validation mAP", ("val_mAP",)), ("f1", "Validation Macro-F1 @ 0.5", ("macro_f1",))]
+    for ax, (_, title, columns) in zip(axes, specs):
+        for result in results:
+            path = output_dir / result["mode"].replace("-", "_") / "history.csv"
+            with path.open("r", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+            epochs = [int(row["epoch"]) for row in rows]
+            for col in columns:
+                ax.plot(epochs, [float(row[col]) for row in rows], marker="o", ms=3,
+                        color=colors[result["mode"]], linestyle="-" if col.startswith("train") else "--",
+                        label=f"{result['mode']} {col.replace('_', ' ')}" if len(columns) > 1 else result["mode"])
+            ax.axvline(result["best_epoch"], color=colors[result["mode"]], alpha=0.22, linewidth=1)
+        ax.set_title(title)
+        ax.set_xlabel("Epoch")
+        ax.grid(alpha=0.25)
+        ax.legend(fontsize=8)
+    fig.suptitle("Balanced VOC animal experiment", fontsize=14)
+    fig.savefig(output_dir / "training_curves.png", dpi=180, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_confusion_for_split(output_dir: Path, split: str, metrics_by_mode: dict[str, dict]) -> None:
+    modes = list(metrics_by_mode)
+    matrices = [metrics_by_mode[m]["per_class"] for m in modes]
+    max_count = max(v[key] for rows in matrices for v in rows.values() for key in ("tn", "fp", "fn", "tp"))
+    fig, axes = plt.subplots(len(modes), len(CLASSES), figsize=(16, 3.0 * len(modes)), squeeze=False, constrained_layout=True)
+    for i, mode in enumerate(modes):
+        for j, name in enumerate(CLASSES):
+            ax = axes[i, j]
+            row = metrics_by_mode[mode]["per_class"][name]
+            matrix = np.array([[row["tn"], row["fp"]], [row["fn"], row["tp"]]])
+            ax.imshow(matrix, cmap="Blues", vmin=0, vmax=max(1, max_count))
+            for y in range(2):
+                for x in range(2):
+                    ax.text(x, y, str(matrix[y, x]), ha="center", va="center", color="#111827")
+            ax.set_xticks([0, 1], ["Neg", "Pos"])
+            ax.set_yticks([0, 1], ["Neg", "Pos"])
+            ax.set_title(name)
+            if j == 0:
+                ax.set_ylabel(f"{mode}\nActual")
+            if i == len(modes) - 1:
+                ax.set_xlabel("Predicted")
+    fig.suptitle(f"{split.title()} per-class confusion matrices · threshold 0.5", fontsize=14)
+    fig.savefig(output_dir / f"confusion_matrix_{split}.png", dpi=180, bbox_inches="tight")
+    plt.close(fig)
+
+
+def make_thumbnail(row: dict, output_dir: Path) -> str:
+    thumb_dir = output_dir / "prediction_images"
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    dest = thumb_dir / f"{row['image_id']}.jpg"
+    if not dest.exists():
+        with Image.open(row["image_path"]) as image:
+            image = image.convert("RGB")
+            image.thumbnail((200, 150))
+            image.save(dest, "JPEG", quality=82, optimize=True)
+    return f"prediction_images/{dest.name}"
+
+
+def combine_metrics_by_mode(records: list[dict], result_scores: dict[str, np.ndarray]) -> dict[str, dict]:
+    targets = np.stack([row["labels"] for row in records]).astype(np.int32)
+    output = {}
+    for mode, scores in result_scores.items():
+        aps = [average_precision(scores[:, i], targets[:, i]) for i in range(len(CLASSES))]
+        m = metrics_at_threshold(scores, targets, threshold=0.5)
+        m["per_class_ap"] = dict(zip(CLASSES, [float(x) for x in aps]))
+        m["mAP"] = float(np.nanmean(aps))
+        m["support"] = dict(zip(CLASSES, targets.sum(axis=0).astype(int).tolist()))
+        output[mode] = m
+    return output
+
+
+def save_split_metrics(output_dir: Path, split: str, metrics_by_mode: dict[str, dict]) -> None:
+    with (output_dir / f"metrics_{split}.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(["split", "mode", "class", "AP", "precision", "recall", "F1", "TN", "FP", "FN", "TP", "support"])
+        for mode, metrics in metrics_by_mode.items():
+            for name in CLASSES:
+                row = metrics["per_class"][name]
+                writer.writerow([split, mode, name, metrics["per_class_ap"][name], row["precision"], row["recall"], row["f1"],
+                                 row["tn"], row["fp"], row["fn"], row["tp"], row["support"]])
+            for average in ("macro", "micro"):
+                row = metrics[average]
+                writer.writerow([split, mode, average.upper(), metrics["mAP"], row["precision"], row["recall"], row["f1"], "", "", "", "", len(CLASSES)])
+
+
+def save_prediction_rows(output_dir: Path, split: str, records: list[dict], scores_by_mode: dict[str, np.ndarray]) -> None:
+    targets = np.stack([row["labels"] for row in records]).astype(int)
+    modes = list(scores_by_mode)
+    path = output_dir / f"predictions_{split}.csv"
+    with path.open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        header = ["image_id", "image_path", "class", "actual"]
+        for mode in modes:
+            header += [f"{mode}_score", f"{mode}_predicted", f"{mode}_correct"]
+        writer.writerow(header)
+        for image_index, record in enumerate(records):
+            for class_index, name in enumerate(CLASSES):
+                actual = int(targets[image_index, class_index])
+                row = [record["image_id"], str(record["image_path"]), name, actual]
+                for mode in modes:
+                    score = float(scores_by_mode[mode][image_index, class_index])
+                    predicted = int(score >= 0.5)
+                    row += [f"{score:.6f}", predicted, int(predicted == actual)]
+                writer.writerow(row)
+
+
+def false_reason(record: dict, class_name: str, actual: int, score: float, predicted: int) -> str:
+    if actual == predicted:
+        return "Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu."
+    meta = record["object_info"][class_name]
+    if actual == 1:
+        if meta["difficult"] or meta["truncated"]:
+            return "VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+        if meta["max_box_fraction"] < 0.08:
+            return f"Bounding box lớn nhất chiếm khoảng {meta['max_box_fraction']:.1%} ảnh; đối tượng nhỏ có thể khó nhận ra."
+        if score >= 0.35:
+            return f"Confidence {score:.2f} nằm dưới ngưỡng 0.5; lỗi nhạy với threshold."
+        return "Ảnh có đối tượng theo XML nhưng model cho confidence thấp; có thể do góc nhìn, che khuất hoặc bối cảnh. Cần kiểm tra ảnh."
+    other = [name for name, value in zip(CLASSES, record["labels"]) if value and name != class_name]
+    if 0.5 <= score < 0.65:
+        return f"Confidence {score:.2f} chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn."
+    if other:
+        return f"Ảnh có lớp {', '.join(other)}; bối cảnh/đặc trưng lớp đồng xuất hiện có thể gây nhầm. Đây là giả thuyết, không phải nguyên nhân chắc chắn."
+    return "XML không gán lớp này; có thể là báo động giả do hình nền/hình dạng tương tự. Cần xem ảnh để xác nhận."
+
+
+def save_validation_html(output_dir: Path, records: list[dict], scores_by_mode: dict[str, np.ndarray]) -> None:
+    targets = np.stack([row["labels"] for row in records]).astype(int)
+    modes = list(scores_by_mode)
+    body = []
+    for i, record in enumerate(records):
+        thumb = html.escape(make_thumbnail(record, output_dir), quote=True)
+        for j, class_name in enumerate(CLASSES):
+            actual = int(targets[i, j])
+            cells = [f"<td>{html.escape(record['image_id'])}</td>",
+                     f"<td><a href='{thumb}' target='_blank'><img class='thumb' src='{thumb}'></a></td>",
+                     f"<td>{class_name}</td>", f"<td>{actual}</td>"]
+            for mode in modes:
+                score = float(scores_by_mode[mode][i, j])
+                pred = int(score >= 0.5)
+                correct = pred == actual
+                cells += [f"<td>{score:.3f}</td>", f"<td class='{('ok' if correct else 'bad')}'>{pred}</td>",
+                          f"<td>{'đúng' if correct else 'sai'}</td>"]
+            body.append("<tr>" + "".join(cells) + "</tr>")
+    grouped_headers = "".join(f"<th colspan='3'>{mode}</th>" for mode in modes)
+    subheaders = "".join("<th>score</th><th>pred</th><th>đúng?</th>" for _ in modes)
+    html_doc = f"""<!doctype html><html lang='vi'><meta charset='utf-8'><title>Validation predictions</title>
+<style>body{{font:14px Segoe UI,Arial;margin:24px;color:#17202a}}table{{border-collapse:collapse;font-variant-numeric:tabular-nums}}th,td{{padding:7px;border:1px solid #d9e0e6;text-align:center}}thead{{position:sticky;top:0;background:#eef3f7}}tbody tr:nth-child(even){{background:#f8fafc}}.thumb{{width:120px;height:90px;object-fit:contain}}.ok{{color:#137333}}.bad{{color:#b3261e;font-weight:700}}</style>
+<h1>Validation · {len(records)} ảnh</h1><p>Ảnh thumbnail có thể bấm để mở. Score là sigmoid confidence; pred=1 khi score ≥ 0.5. Mỗi dòng là một lớp trong ảnh.</p>
+<table><thead><tr><th rowspan='2'>image_id</th><th rowspan='2'>ảnh</th><th rowspan='2'>lớp</th><th rowspan='2'>nhãn thật</th>{grouped_headers}</tr><tr>{subheaders}</tr></thead><tbody>{''.join(body)}</tbody></table></html>"""
+    (output_dir / "validation_predictions.html").write_text(html_doc, encoding="utf-8")
+
+
+def save_test_examples(output_dir: Path, records: list[dict], scores_by_mode: dict[str, np.ndarray], per_class_metrics: dict[str, dict]) -> int:
+    targets = np.stack([row["labels"] for row in records]).astype(int)
+    modes = list(scores_by_mode)
+    examples = []
+    for mode in modes:
+        scores = scores_by_mode[mode]
+        preds = (scores >= 0.5).astype(int)
+        for j, class_name in enumerate(CLASSES):
+            categories = [
+                ("false negative", np.where((targets[:, j] == 1) & (preds[:, j] == 0))[0], True),
+                ("false positive", np.where((targets[:, j] == 0) & (preds[:, j] == 1))[0], False),
+                ("true positive", np.where((targets[:, j] == 1) & (preds[:, j] == 1))[0], True),
+                ("true negative", np.where((targets[:, j] == 0) & (preds[:, j] == 0))[0], False),
+            ]
+            for kind, indices, positive_rank in categories:
+                if not len(indices):
+                    continue
+                order = sorted(indices, key=lambda i: float(scores[i, j]), reverse=positive_rank)
+                limit = 3 if kind in ("false negative", "false positive") else 1
+                for i in order[:limit]:
+                    record = records[int(i)]
+                    examples.append({"mode": mode, "class": class_name, "kind": kind, "index": int(i),
+                                     "record": record, "score": float(scores[i, j]),
+                                     "actual": int(targets[i, j]), "predicted": int(preds[i, j]),
+                                     "reason": false_reason(record, class_name, int(targets[i, j]), float(scores[i, j]), int(preds[i, j]))})
+
+    with (output_dir / "test_examples.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(["mode", "class", "case", "image_id", "actual", "score", "predicted", "TN", "FP", "FN", "TP", "possible_reason"])
+        for ex in examples:
+            metrics = per_class_metrics[ex["mode"]]["per_class"][ex["class"]]
+            writer.writerow([ex["mode"], ex["class"], ex["kind"], ex["record"]["image_id"], ex["actual"], f"{ex['score']:.4f}", ex["predicted"],
+                             metrics["tn"], metrics["fp"], metrics["fn"], metrics["tp"], ex["reason"]])
+    rows = []
+    for ex in examples:
+        thumb = html.escape(make_thumbnail(ex["record"], output_dir), quote=True)
+        info = ex["record"]["object_info"][ex["class"]]
+        bbox = f"{info['max_box_fraction']:.1%}" if ex["actual"] else "—"
+        rows.append(
+            f"<tr><td>{ex['mode']}</td><td>{ex['class']}</td><td>{ex['kind']}</td>"
+            f"<td><a href='{thumb}' target='_blank'><img class='thumb' src='{thumb}'></a></td>"
+            f"<td>{html.escape(ex['record']['image_id'])}</td><td>{ex['actual']}</td><td>{ex['score']:.3f}</td>"
+            f"<td>{ex['predicted']}</td><td>{bbox}</td><td>{html.escape(ex['reason'])}</td></tr>"
+        )
+    doc = f"""<!doctype html><html lang='vi'><meta charset='utf-8'><title>Test examples and error analysis</title>
+<style>body{{font:14px Segoe UI,Arial;margin:24px;color:#17202a}}table{{border-collapse:collapse}}th,td{{padding:7px;border:1px solid #d9e0e6;vertical-align:middle}}thead{{position:sticky;top:0;background:#eef3f7}}tbody tr:nth-child(even){{background:#f8fafc}}.thumb{{width:130px;height:95px;object-fit:contain}}</style>
+<h1>Test examples · {len(examples)} illustrative rows</h1><p>Each model/class shows selected false negatives, false positives, and correct positive/negative examples. “Possible reason” is a heuristic based on score and VOC box flags/size; it is not a causal explanation. Open the image to inspect it.</p>
+<table><thead><tr><th>model</th><th>class</th><th>case</th><th>image</th><th>image_id</th><th>actual</th><th>score</th><th>pred</th><th>largest target box</th><th>possible reason / interpretation</th></tr></thead><tbody>{''.join(rows)}</tbody></table></html>"""
+    (output_dir / "test_examples.html").write_text(doc, encoding="utf-8")
+    return len(examples)
+
+
+def create_comparison_table(output_dir: Path, reports: dict[str, dict[str, dict]]) -> None:
+    header = ["training_mode", "evaluation_set", "images", "mAP", "Macro_F1", *[f"AP_{c}" for c in CLASSES]]
+    with (output_dir / "model_comparison.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(header)
+        for mode, splits in reports.items():
+            for split in ("validation", "unseen_test"):
+                metrics = splits[split]
+                writer.writerow([mode, split, metrics["image_count"], metrics["mAP"], metrics["macro"]["f1"],
+                                 *[metrics["per_class_ap"][c] for c in CLASSES]])
+
+
+def plot_ap_comparison(output_dir: Path, reports: dict[str, dict[str, dict]], split: str) -> None:
+    x = np.arange(len(CLASSES))
+    width = 0.36
+    fig, ax = plt.subplots(figsize=(9, 4.8), constrained_layout=True)
+    modes = list(reports)
+    for offset, mode in zip((-width / 2, width / 2), modes):
+        metrics = reports[mode][split]
+        ax.bar(x + offset, [metrics["per_class_ap"][c] for c in CLASSES], width, label=mode)
+    ax.set_xticks(x, CLASSES)
+    ax.set_ylim(0, 1.05)
+    ax.set_ylabel("Average Precision")
+    ax.set_title(f"{split.replace('_', ' ').title()} · AP by class")
+    ax.grid(axis="y", alpha=0.25)
+    ax.legend()
+    fig.savefig(output_dir / f"class_ap_{split}.png", dpi=180, bbox_inches="tight")
+    plt.close(fig)
+
+
+def generate_report(output_dir: Path, metadata: dict, reports: dict[str, dict[str, dict]],
+                    train_records: list[dict], val_records: list[dict], test_records: list[dict],
+                    error_example_count: int) -> None:
+    comparison_rows = []
+    for mode, splits in reports.items():
+        for split, label in (("validation", "Validation (70 images)"), ("unseen_test", f"Unseen test ({len(test_records):,} images)")):
+            metrics = splits[split]
+            comparison_rows.append(
+                f"| {mode} | {label} | {metrics['mAP']:.4f} | {metrics['macro']['f1']:.4f} | "
+                + " | ".join(f"{metrics['per_class_ap'][c]:.4f}" for c in CLASSES) + " |"
+            )
+    class_rows = []
+    for split in ("validation", "unseen_test"):
+        for mode, splits in reports.items():
+            metrics = splits[split]
+            for name in CLASSES:
+                c = metrics["per_class"][name]
+                class_rows.append(f"| {split} | {mode} | {name} | {metrics['per_class_ap'][name]:.4f} | {c['precision']:.4f} | {c['recall']:.4f} | {c['f1']:.4f} | {c['tn']} | {c['fp']} | {c['fn']} | {c['tp']} | {c['support']} |")
+    train_counts = np.stack([r["labels"] for r in train_records]).sum(axis=0).astype(int)
+    val_counts = np.stack([r["labels"] for r in val_records]).sum(axis=0).astype(int)
+    support_rows = [f"| {c} | {train_counts[i]} | {val_counts[i]} | {metadata['test_support'][c]} |" for i, c in enumerate(CLASSES)]
+    best_rows = []
+    for result in metadata["training_results"]:
+        val = reports[result["mode"]]["validation"]
+        test = reports[result["mode"]]["unseen_test"]
+        best_rows.append(f"| {result['mode']} | {result['best_epoch']} | {result['best_validation_loss']:.4f} | {val['mAP']:.4f} | {val['macro']['f1']:.4f} | {test['mAP']:.4f} | {test['macro']['f1']:.4f} |")
+    narrative = []
+    for mode, splits in reports.items():
+        metric = splits["unseen_test"]
+        weakest = min(CLASSES, key=lambda c: metric["per_class_ap"][c])
+        horse = metric["per_class"].get("horse", {})
+        narrative.append(f"- **{mode}:** test mAP {metric['mAP']:.4f}, Macro-F1 {metric['macro']['f1']:.4f}; AP thấp nhất là {weakest} ({metric['per_class_ap'][weakest]:.4f}). Horse confusion trên test: FN={horse.get('fn', 0)}, TP={horse.get('tp', 0)}.")
+    head_test, fine_test = reports["head-only"]["unseen_test"], reports["finetune"]["unseen_test"]
+    head_val, fine_val = reports["head-only"]["validation"], reports["finetune"]["validation"]
+    test_map_gap = head_test["mAP"] - fine_test["mAP"]
+    test_f1_gap = head_test["macro"]["f1"] - fine_test["macro"]["f1"]
+    content = f"""# Báo cáo: ResNet-18 phân loại sáu loài động vật trên PASCAL VOC
+
+## Tóm tắt thí nghiệm
+
+Thí nghiệm chỉ giữ ảnh có ít nhất một trong sáu lớp: bird, cat, cow, dog, horse, sheep. Từ pool {metadata['pool_images']:,} ảnh có nhãn động vật, chọn một nhóm phát triển cân bằng gồm 350 ảnh. Trong đó dùng đúng **270 ảnh train** và **70 ảnh validation**; 10 ảnh còn lại không được dùng để học/chọn checkpoint. Test là toàn bộ ảnh animal-containing còn lại (**{len(test_records):,} ảnh**), bao gồm 10 ảnh dự trữ, không giao với train/validation.
+
+Hai mô hình được khởi tạo riêng từ cùng ResNet-18 ImageNet-1K weights: head-only và fine-tune toàn mạng. Checkpoint được chọn theo **validation BCE loss thấp nhất**, theo yêu cầu; sau đó checkpoint cố định được đánh giá trên validation và unseen test.
+
+## Cân bằng mẫu
+
+Sampler ưu tiên các ảnh còn thiếu lớp so với quota cân bằng; ảnh có thể đóng góp cho nhiều lớp. Do đó số nhãn dương không thể luôn bằng nhau tuyệt đối. Phân bố thực tế:
+
+| Lớp | Train positive | Validation positive | Unseen test positive |
+|---|---:|---:|---:|
+{chr(10).join(support_rows)}
+
+## Cấu hình
+
+- ResNet-18 ImageNet-1K V1; lớp cuối có 6 logits độc lập.
+- Multi-label loss: `BCEWithLogitsLoss`; optimizer: AdamW.
+- Input 224×224; batch {metadata['config']['batch_size']}; tối đa {metadata['config']['epochs']} epoch; early stopping patience {metadata['config']['patience']} theo validation loss.
+- Macro-F1, precision, recall và confusion dùng sigmoid threshold 0.5; mAP/AP dùng confidence ranking và không phụ thuộc threshold.
+
+## Kết quả theo định dạng so sánh
+
+| Training mode | Evaluation set | mAP | Macro F1 | AP Bird | AP Cat | AP Cow | AP Dog | AP Horse | AP Sheep |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+{chr(10).join(comparison_rows)}
+
+## Checkpoint và metric tổng hợp
+
+| Training mode | Best epoch (lowest val loss) | Lowest val loss | Validation mAP | Validation Macro-F1 | Test mAP | Test Macro-F1 |
+|---|---:|---:|---:|---:|---:|---:|
+{chr(10).join(best_rows)}
+
+## Kết luận
+
+Với tiêu chí checkpoint là validation loss thấp nhất, **head-only cho kết quả tốt hơn trên tập holdout**: test mAP {head_test['mAP']:.4f} so với {fine_test['mAP']:.4f}, chênh {test_map_gap:.4f}; test Macro-F1 {head_test['macro']['f1']:.4f} so với {fine_test['macro']['f1']:.4f}, chênh {test_f1_gap:.4f}. Trên validation, head-only cũng cao hơn về mAP ({head_val['mAP']:.4f} so với {fine_val['mAP']:.4f}) và Macro-F1 ({head_val['macro']['f1']:.4f} so với {fine_val['macro']['f1']:.4f}).
+
+Fine-tune giảm train loss mạnh hơn nhưng chọn được checkpoint tốt nhất theo validation loss ở epoch {next(r['best_epoch'] for r in metadata['training_results'] if r['mode'] == 'finetune')}; head-only được chọn ở epoch {next(r['best_epoch'] for r in metadata['training_results'] if r['mode'] == 'head-only')}. Điều này gợi ý rằng với chỉ 270 ảnh train, cập nhật toàn bộ backbone có thể học quá sát mẫu nhỏ. Đây là kết luận cho đúng split/seed và ngưỡng 0.5 của thí nghiệm này, không khẳng định head-only luôn tốt hơn trên mọi split.
+
+Checkpoint được chọn theo validation loss thấp nhất theo kế hoạch thí nghiệm. Vì vậy các số trên mô tả checkpoint đó; chúng không nhất thiết là epoch đạt mAP/F1 cao nhất. Validation chỉ có 70 ảnh nên metric dao động, còn test holdout lớn hơn hữu ích hơn để so sánh tổng quát hóa.
+
+## Precision, recall, F1 và confusion matrix
+
+- Precision = TP/(TP+FP); recall = TP/(TP+FN); F1 = harmonic mean of precision and recall.
+- Macro averages each class equally. Micro pools the class counts before calculating the metric.
+- Đây là bài toán multi-label, nên mỗi lớp có ma trận 2×2 riêng; hàng là nhãn thật, cột là dự đoán, các ô lần lượt là TN, FP, FN, TP.
+
+![Confusion matrices validation](confusion_matrix_validation.png)
+
+![Confusion matrices unseen test](confusion_matrix_unseen_test.png)
+
+## Diễn biến huấn luyện và theo lớp
+
+![Training loss, mAP and F1 by epoch](training_curves.png)
+
+![Validation AP by class](class_ap_validation.png)
+
+![Test AP by class](class_ap_unseen_test.png)
+
+## Đọc các lỗi dự đoán
+
+`validation_predictions.html` hiển thị toàn bộ ảnh validation, nhãn thật, confidence và kết quả của hai mô hình. `test_examples.html` đưa ra {error_example_count} ví dụ test: các false negative, false positive và một số dự đoán đúng theo lớp/mô hình, kèm thumbnail, box target lớn nhất và ghi chú khả dĩ.
+
+Ghi chú “possible reason” dựa trên confidence, bbox area và cờ difficult/truncated trong VOC XML. Đây là **giả thuyết để hỗ trợ xem ảnh**, không phải nguyên nhân nhân quả do mạng tự giải thích. Với false positive không có bbox mục tiêu, cần kiểm tra trực quan vì nhãn image-level không cho biết chính xác vùng gây nhầm.
+
+{chr(10).join(narrative)}
+
+## Giới hạn
+
+Test là holdout tự tạo từ các ảnh có annotation trong Kaggle VOC, không phải hidden official VOC challenge test. Tập này không chồng lấp train/validation, nhưng vẫn thuộc cùng bộ dữ liệu và cùng phân phối ảnh. Các lớp có ít support có metric biến động cao. Checkpoint chọn theo validation loss; vì vậy checkpoint có thể không tối ưu mAP hoặc F1.
+
+## Tệp đầu ra
+
+- `model_comparison.csv`: bảng bốn hàng head-only/fine-tune × validation/test.
+- `metrics_validation.csv`, `metrics_unseen_test.csv`: AP, precision, recall, F1 và TN/FP/FN/TP theo lớp.
+- `predictions_validation.csv`, `predictions_unseen_test.csv`: confidence và nhãn dự đoán trên toàn split.
+- `validation_predictions.html`, `test_examples.html`: ảnh minh họa đúng/sai.
+- `split_manifest.csv`, `curated_350.csv`: ID ảnh và split dùng trong thí nghiệm.
+- `head_only/best.pt`, `finetune/best.pt`: checkpoint có validation loss thấp nhất.
+"""
+    (output_dir / "REPORT.md").write_text(content, encoding="utf-8")
+
+
+def generate_readme(output_dir: Path, metadata: dict, reports: dict[str, dict[str, dict]]) -> None:
+    rows = []
+    for mode in ("head-only", "finetune"):
+        for split, label in (("validation", "Validation"), ("unseen_test", "Unseen test")):
+            m = reports[mode][split]
+            rows.append(f"| {mode} | {label} ({m['image_count']:,}) | {m['mAP']:.4f} | {m['macro']['f1']:.4f} | "
+                        + " | ".join(f"{m['per_class_ap'][c]:.4f}" for c in CLASSES) + " |")
+    text = f"""# ResNet-18 · VOC animal classification
+
+This run compares a frozen ResNet-18 feature extractor (head-only) with full-network fine-tuning for six multi-label classes: **bird, cat, cow, dog, horse, sheep**. A photo can contain more than one target class.
+
+## Data split
+
+The labeled Kaggle VOC pool contains **{metadata['pool_images']:,} animal-containing images**. A reproducible, greedy multilabel-balanced sample of 350 images was selected (seed {metadata['seed']}): 270 train, 70 validation and 10 development-reserve images. The 10 reserve images and every other labeled animal image form an **unseen holdout of {metadata['test_images']:,} images**. Neither training nor validation IDs occur in that holdout. This is a held-out subset of the labeled Kaggle data, not the hidden official PASCAL VOC challenge test set.
+
+| Class | Train positives | Validation positives | Holdout positives |
+|---|---:|---:|---:|
+""" + "\n".join(f"| {c} | {metadata['train_support'][c]} | {metadata['validation_support'][c]} | {metadata['test_support'][c]} |" for c in CLASSES) + f"""
+
+The selection balances positive image counts as far as the multilabel structure allows; an image may count for multiple classes. Both models start independently from Torchvision ResNet-18 ImageNet-1K V1 weights and replace the 1,000-way classifier with six logits. Training uses `BCEWithLogitsLoss`, AdamW and 224×224 input. The best checkpoint is the epoch with the **lowest mean validation BCE loss**; early stopping patience is {metadata['config']['patience']}. Precision, recall, F1 and confusion use sigmoid threshold 0.5. AP/mAP are ranking metrics and do not depend on this threshold.
+
+## Main results
+
+| Training mode | Evaluation set | mAP | Macro F1 | AP Bird | AP Cat | AP Cow | AP Dog | AP Horse | AP Sheep |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+""" + "\n".join(rows) + f"""
+
+See [the full report](REPORT.md) for precision, recall, F1, per-class confusion counts, checkpoint epochs, interpretation and limitations.
+
+## Visual outputs
+
+- [Validation prediction table with thumbnails](validation_predictions.html)
+- [Test error and correct-example gallery with thumbnails](test_examples.html)
+- [Training curves: loss, mAP and Macro-F1](training_curves.png)
+- [Validation confusion matrices](confusion_matrix_validation.png)
+- [Unseen-test confusion matrices](confusion_matrix_unseen_test.png)
+- [Validation AP by class](class_ap_validation.png)
+- [Unseen-test AP by class](class_ap_unseen_test.png)
+
+The “possible reason” notes in the test gallery are review hypotheses based on prediction confidence and VOC box annotations. They do not prove why the network made a mistake; inspect the linked image and annotation before drawing a causal conclusion.
+
+## Files
+
+- `model_comparison.csv`: four-row model × evaluation split comparison.
+- `metrics_validation.csv`, `metrics_unseen_test.csv`: AP, precision, recall, F1 and TN/FP/FN/TP per class and model.
+- `predictions_validation.csv`, `predictions_unseen_test.csv`: image/class scores and predictions for every evaluated photo.
+- `split_manifest.csv`, `curated_350.csv`: image IDs, paths, labels and assigned split.
+- `head_only/best.pt`, `finetune/best.pt`: checkpoints selected by minimum validation loss; `*/history.csv` stores each epoch.
+- `summary.json`: machine-readable configuration and metrics.
+
+## Reproduce
+
+From the repository root, with dependencies from `requirements.txt` installed:
+
+```powershell
+python experiment_voc_animals_fulltest.py --data-root "D:\\HUST\\Python-Project\\resnet\\VOC2012" --output-dir runs/voc_animals_350_fulltest --epochs 20 --patience 5 --batch-size 16
+```
+
+The script detects CUDA when available; this run used **{metadata['device']}**. On CPU, full evaluation over all {metadata['test_images']:,} holdout images takes substantially longer than the 70-image validation pass.
+"""
+    (output_dir / "README.md").write_text(text, encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Balanced 350-image VOC animal experiment with a full held-out animal test set")
+    parser.add_argument("--data-root", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, default=Path("runs/voc_animals_fulltest"))
+    parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--patience", type=int, default=5)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--head-lr", type=float, default=1e-3)
+    parser.add_argument("--backbone-lr", type=float, default=1e-5)
+    parser.add_argument("--weight-decay", type=float, default=1e-4)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--weights-path", type=Path, default=None)
+    args = parser.parse_args()
+    seed_everything(args.seed)
+    voc_root = find_voc_root(args.data_root)
+    pool = read_annotated_animal_pool(voc_root)
+    train_records, val_records, reserve, test_records, split_info = create_splits(pool, args.seed)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    save_split_files(args.output_dir, train_records, val_records, reserve, test_records)
+
+    print(f"Animal-containing pool: {len(pool)} images")
+    print(f"Selected development sample: 350 = train 270 + validation 70 + held-out reserve 10")
+    print(f"Unseen test: {len(test_records)} animal-containing images; no train/validation overlap")
+    for label, records in (("train", train_records), ("validation", val_records), ("reserve", reserve)):
+        counts = np.stack([r["labels"] for r in records]).sum(axis=0).astype(int)
+        print(f"{label} positive images: " + ", ".join(f"{c}={n}" for c, n in zip(CLASSES, counts)))
+    print("Test support: " + ", ".join(f"{c}={split_info['test_support'][c]}" for c in CLASSES))
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Device: {device}")
+    modes = ("head-only", "finetune")
+    args.epochs = args.epochs
+    summaries = []
+    for mode in modes:
+        summaries.append(train_one_mode(mode, train_records, val_records, args, device, args.output_dir))
+
+    result_reports: dict[str, dict[str, dict]] = {}
+    score_bags: dict[str, dict[str, np.ndarray]] = {"validation": {}, "unseen_test": {}}
+    for result in summaries:
+        model = load_checkpoint_model(Path(result["checkpoint"]), device)
+        for split, records in (("validation", val_records), ("unseen_test", test_records)):
+            metrics, scores = evaluate_model(model, records, device, args.batch_size)
+            metrics["image_count"] = len(records)
+            result.setdefault("evaluations", {})[split] = metrics
+            score_bags[split][result["mode"]] = scores
+            result_reports.setdefault(result["mode"], {})[split] = metrics
+        del model
+    for split in ("validation", "unseen_test"):
+        save_split_metrics(args.output_dir, split, {mode: result_reports[mode][split] for mode in modes})
+        plot_confusion_for_split(args.output_dir, split, {mode: result_reports[mode][split] for mode in modes})
+        plot_ap_comparison(args.output_dir, result_reports, split)
+        save_prediction_rows(args.output_dir, split, val_records if split == "validation" else test_records, score_bags[split])
+    save_validation_html(args.output_dir, val_records, score_bags["validation"])
+    error_example_count = save_test_examples(args.output_dir, test_records, score_bags["unseen_test"],
+                                             {m: result_reports[m]["unseen_test"] for m in modes})
+    create_comparison_table(args.output_dir, result_reports)
+    plot_histories(args.output_dir, summaries)
+
+    metadata = {
+        **split_info,
+        "seed": args.seed,
+        "device": str(device),
+        "test_support": result_reports["head-only"]["unseen_test"]["support"],
+        "training_results": summaries,
+        "config": {"batch_size": args.batch_size, "epochs": args.epochs, "patience": args.patience,
+                   "checkpoint_selection": "lowest validation BCE loss", "threshold": 0.5,
+                   "architecture": "ResNet-18 ImageNet-1K V1"},
+    }
+    (args.output_dir / "summary.json").write_text(json.dumps(metadata, indent=2, allow_nan=True), encoding="utf-8")
+    generate_report(args.output_dir, metadata, result_reports, train_records, val_records, test_records, error_example_count)
+    generate_readme(args.output_dir, metadata, result_reports)
+    print(f"Completed. Results and report: {args.output_dir}")
+
+
+if __name__ == "__main__":
+    main()

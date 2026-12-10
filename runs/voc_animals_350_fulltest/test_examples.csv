@@ -1,0 +1,97 @@
+﻿mode,class,case,image_id,actual,score,predicted,TN,FP,FN,TP,possible_reason
+head-only,bird,false negative,2010_003820,1,0.4896,0,3108,30,58,640,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,bird,false negative,2008_006802,1,0.4877,0,3108,30,58,640,Bounding box lớn nhất chiếm khoảng 0.9% ảnh; đối tượng nhỏ có thể khó nhận ra.
+head-only,bird,false negative,2010_005896,1,0.4831,0,3108,30,58,640,Confidence 0.48 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+head-only,bird,false positive,2010_000351,0,0.5121,1,3108,30,58,640,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,bird,false positive,2010_002278,0,0.5177,1,3108,30,58,640,Confidence 0.52 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,bird,false positive,2008_005013,0,0.5190,1,3108,30,58,640,Confidence 0.52 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,bird,true positive,2008_001679,1,0.9994,1,3108,30,58,640,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,bird,true negative,2011_001840,0,0.0002,0,3108,30,58,640,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,cat,false negative,2010_006040,1,0.4948,0,2482,342,83,929,Confidence 0.49 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+head-only,cat,false negative,2010_001195,1,0.4948,0,2482,342,83,929,Confidence 0.49 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+head-only,cat,false negative,2009_000638,1,0.4926,0,2482,342,83,929,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,cat,false positive,2011_003256,0,0.5005,1,2482,342,83,929,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,cat,false positive,2008_007937,0,0.5021,1,2482,342,83,929,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,cat,false positive,2008_004745,0,0.5023,1,2482,342,83,929,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,cat,true positive,2010_002333,1,0.9991,1,2482,342,83,929,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,cat,true negative,2008_006923,0,0.0001,0,2482,342,83,929,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,cow,false negative,2009_005267,1,0.4973,0,3545,55,91,145,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,cow,false negative,2008_008169,1,0.4910,0,3545,55,91,145,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,cow,false negative,2010_000954,1,0.4750,0,3545,55,91,145,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,cow,false positive,2009_003481,0,0.5007,1,3545,55,91,145,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,cow,false positive,2008_000499,0,0.5021,1,3545,55,91,145,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,cow,false positive,2009_003443,0,0.5036,1,3545,55,91,145,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,cow,true positive,2008_003256,1,0.9955,1,3545,55,91,145,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,cow,true negative,2009_003601,0,0.0003,0,3545,55,91,145,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,dog,false negative,2011_002371,1,0.4988,0,2477,141,427,791,Confidence 0.50 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+head-only,dog,false negative,2009_002893,1,0.4980,0,2477,141,427,791,Bounding box lớn nhất chiếm khoảng 6.5% ảnh; đối tượng nhỏ có thể khó nhận ra.
+head-only,dog,false negative,2011_000578,1,0.4973,0,2477,141,427,791,Confidence 0.50 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+head-only,dog,false positive,2009_001260,0,0.5000,1,2477,141,427,791,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,dog,false positive,2010_003781,0,0.5004,1,2477,141,427,791,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,dog,false positive,2008_002872,0,0.5023,1,2477,141,427,791,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,dog,true positive,2009_004483,1,0.9841,1,2477,141,427,791,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,dog,true negative,2011_001967,0,0.0008,0,2477,141,427,791,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,horse,false negative,2008_004175,1,0.4949,0,3385,37,127,287,Confidence 0.49 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+head-only,horse,false negative,2010_001852,1,0.4932,0,3385,37,127,287,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,horse,false negative,2011_002362,1,0.4929,0,3385,37,127,287,Confidence 0.49 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+head-only,horse,false positive,2009_001507,0,0.5017,1,3385,37,127,287,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,horse,false positive,2009_001052,0,0.5046,1,3385,37,127,287,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,horse,false positive,2010_000577,0,0.5125,1,3385,37,127,287,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,horse,true positive,2010_005919,1,0.9948,1,3385,37,127,287,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,horse,true negative,2009_000150,0,0.0003,0,3385,37,127,287,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,sheep,false negative,2009_003249,1,0.4995,0,3533,45,73,185,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,sheep,false negative,2010_004428,1,0.4802,0,3533,45,73,185,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,sheep,false negative,2010_000527,1,0.4786,0,3533,45,73,185,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+head-only,sheep,false positive,2009_002869,0,0.5075,1,3533,45,73,185,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,sheep,false positive,2011_002873,0,0.5109,1,3533,45,73,185,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,sheep,false positive,2009_005152,0,0.5114,1,3533,45,73,185,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+head-only,sheep,true positive,2010_004812,1,0.9978,1,3533,45,73,185,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+head-only,sheep,true negative,2009_003601,0,0.0003,0,3533,45,73,185,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,bird,false negative,2010_003549,1,0.4981,0,3058,80,56,642,Bounding box lớn nhất chiếm khoảng 1.3% ảnh; đối tượng nhỏ có thể khó nhận ra.
+finetune,bird,false negative,2009_000035,1,0.4949,0,3058,80,56,642,Bounding box lớn nhất chiếm khoảng 6.1% ảnh; đối tượng nhỏ có thể khó nhận ra.
+finetune,bird,false negative,2008_004251,1,0.4923,0,3058,80,56,642,Bounding box lớn nhất chiếm khoảng 1.3% ảnh; đối tượng nhỏ có thể khó nhận ra.
+finetune,bird,false positive,2010_000914,0,0.5036,1,3058,80,56,642,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,bird,false positive,2008_005798,0,0.5038,1,3058,80,56,642,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,bird,false positive,2011_002419,0,0.5059,1,3058,80,56,642,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,bird,true positive,2011_001967,1,0.9989,1,3058,80,56,642,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,bird,true negative,2008_007031,0,0.0025,0,3058,80,56,642,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,cat,false negative,2010_004144,1,0.4988,0,2548,276,241,771,Confidence 0.50 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+finetune,cat,false negative,2010_005287,1,0.4975,0,2548,276,241,771,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+finetune,cat,false negative,2008_006341,1,0.4957,0,2548,276,241,771,Confidence 0.50 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+finetune,cat,false positive,2009_002522,0,0.5016,1,2548,276,241,771,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,cat,false positive,2010_005681,0,0.5016,1,2548,276,241,771,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,cat,false positive,2010_003146,0,0.5027,1,2548,276,241,771,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,cat,true positive,2009_003419,1,0.9946,1,2548,276,241,771,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,cat,true negative,2011_001329,0,0.0003,0,2548,276,241,771,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,cow,false negative,2009_000285,1,0.4988,0,3578,22,139,97,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+finetune,cow,false negative,2010_003239,1,0.4968,0,3578,22,139,97,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+finetune,cow,false negative,2009_000971,1,0.4879,0,3578,22,139,97,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+finetune,cow,false positive,2010_005253,0,0.5041,1,3578,22,139,97,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,cow,false positive,2008_004175,0,0.5081,1,3578,22,139,97,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,cow,false positive,2008_001498,0,0.5082,1,3578,22,139,97,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,cow,true positive,2010_005223,1,0.9484,1,3578,22,139,97,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,cow,true negative,2010_001089,0,0.0000,0,3578,22,139,97,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,dog,false negative,2008_007208,1,0.4998,0,2525,93,600,618,Confidence 0.50 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+finetune,dog,false negative,2009_004772,1,0.4997,0,2525,93,600,618,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+finetune,dog,false negative,2010_000227,1,0.4995,0,2525,93,600,618,Confidence 0.50 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+finetune,dog,false positive,2011_001620,0,0.5011,1,2525,93,600,618,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,dog,false positive,2010_001417,0,0.5017,1,2525,93,600,618,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,dog,false positive,2008_003557,0,0.5030,1,2525,93,600,618,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,dog,true positive,2009_004479,1,0.9556,1,2525,93,600,618,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,dog,true negative,2010_001852,0,0.0017,0,2525,93,600,618,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,horse,false negative,2011_000022,1,0.4999,0,3410,12,252,162,Confidence 0.50 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+finetune,horse,false negative,2009_004815,1,0.4983,0,3410,12,252,162,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+finetune,horse,false negative,2009_003572,1,0.4948,0,3410,12,252,162,Confidence 0.49 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+finetune,horse,false positive,2008_003374,0,0.5057,1,3410,12,252,162,Confidence 0.51 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,horse,false positive,2009_001052,0,0.5247,1,3410,12,252,162,Confidence 0.52 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,horse,false positive,2008_008685,0,0.5336,1,3410,12,252,162,Confidence 0.53 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,horse,true positive,2009_000642,1,0.9454,1,3410,12,252,162,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,horse,true negative,2008_000054,0,0.0005,0,3410,12,252,162,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,sheep,false negative,2009_000670,1,0.4895,0,3522,56,78,180,Bounding box lớn nhất chiếm khoảng 7.8% ảnh; đối tượng nhỏ có thể khó nhận ra.
+finetune,sheep,false negative,2010_005740,1,0.4849,0,3522,56,78,180,Confidence 0.48 nằm dưới ngưỡng 0.5; lỗi nhạy với threshold.
+finetune,sheep,false negative,2008_004453,1,0.4834,0,3522,56,78,180,"VOC đánh dấu đối tượng khó hoặc bị cắt; đặc trưng nhìn thấy có thể thiếu. Đây là gợi ý từ annotation, cần xem ảnh để xác nhận."
+finetune,sheep,false positive,2008_002399,0,0.5013,1,3522,56,78,180,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,sheep,false positive,2008_008169,0,0.5040,1,3522,56,78,180,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,sheep,false positive,2009_003975,0,0.5041,1,3522,56,78,180,Confidence 0.50 chỉ nhỉnh hơn threshold; đổi threshold có thể đổi nhãn.
+finetune,sheep,true positive,2009_005005,1,0.9941,1,3522,56,78,180,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
+finetune,sheep,true negative,2009_003419,0,0.0002,0,3522,56,78,180,Dự đoán khớp nhãn VOC ở ngưỡng 0.5; dùng làm ví dụ đối chiếu.
