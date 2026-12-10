@@ -50,7 +50,6 @@ To compare multi-label classification performance across the six animal classes,
 | Precision<sub>c</sub> | $\displaystyle \frac{TP_c}{TP_c+FP_c}$ | Of the images predicted positive for class $c$, the fraction that is positive in the VOC labels. |
 | Recall<sub>c</sub> | $\displaystyle \frac{TP_c}{TP_c+FN_c}$ | Of the images labeled positive for class $c$, the fraction found by the model. |
 | Macro F1 | $\displaystyle \frac{1}{6}\sum_{c=1}^{6}\frac{2P_cR_c}{P_c+R_c}$ | Average of the six per-class F1 scores; each class contributes equally. Calculated at $\tau=0.5$. |
-| Confusion matrix | $\begin{bmatrix}TN_c & FP_c\\FN_c & TP_c\end{bmatrix}$ | One binary confusion matrix per class. Rows are actual labels and columns are model predictions at $\tau=0.5$. |
 
 The holdout has unequal class supports, so Macro-F1 complements mAP by reporting threshold-based performance with equal weight for each class. `BCEWithLogitsLoss` is the training objective, not an evaluation metric. It combines sigmoid and binary cross-entropy in a numerically stable form; see the [PyTorch documentation](https://pytorch.org/docs/stable/generated/torch.nn.BCEWithLogitsLoss.html).
 
