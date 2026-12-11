@@ -71,7 +71,8 @@ For this image-classification task, the convolutional feature extractor is kept 
 <!-- Add your architecture drawing at this path, then uncomment/use the image tag. -->
 <!-- Save your image as: assets/readme_examples/resnet18_architecture.png -->
 <p align="center">
-  <img src="assets/readme_examples/resnet18_architecture.png" width="85%" alt="ResNet-18 architecture adapted for six-class multi-label animal classification">
+<img width="500" height="327" alt="resnet18_architecture" src="https://github.com/user-attachments/assets/5d8cef95-301b-421e-9f05-c63ed9248841" />
+
   <br>
   <em>Figure 2. Architecture of ResNet-18 adapted for six-class multi-label animal classification.</em>
 </p>
